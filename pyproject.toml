@@ -1,0 +1,14 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "darkweb"
+version = "0.0.1"
+description = "Dark web search and navigation for agents: three search engines in one system and two selectable navigation engines"
+requires-python = ">=3.10"
+dependencies = []
+license-files = ["LICENSE", "NOTICE.md", "licenses/*"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
