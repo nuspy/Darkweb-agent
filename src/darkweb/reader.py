@@ -26,6 +26,7 @@ class Page:
     title: str = ""
     text: str = ""
     links: List[str] = field(default_factory=list)            # onion links only
+    link_text: dict = field(default_factory=dict)             # the words each link is written with
     truncated: bool = False
     untrusted: bool = True
 
@@ -38,6 +39,7 @@ class _Text(HTMLParser):
     def __init__(self, base: str) -> None:
         super().__init__(convert_charrefs=True)
         self.base, self.parts, self.links, self.title, self._skip, self._in_title = base, [], [], "", 0, False
+        self.link_text, self._anchor = {}, None
 
     def handle_starttag(self, tag, attrs):
         if tag in _SKIP:
@@ -50,6 +52,8 @@ class _Text(HTMLParser):
                 url = urljoin(self.base, href)
                 if is_onion(url) and url not in self.links:
                     self.links.append(url.split("#")[0])
+                clean = url.split("#")[0]
+                self._anchor = clean if is_onion(url) and clean not in self.link_text else None          # the words of a link are the first ones it is written with
         if tag in _BLOCKS:
             self.parts.append("\n")
 
@@ -58,6 +62,8 @@ class _Text(HTMLParser):
             self._skip -= 1
         elif tag == "title":
             self._in_title = False
+        elif tag == "a":
+            self._anchor = None
         if tag in _BLOCKS:
             self.parts.append("\n")
 
@@ -66,6 +72,8 @@ class _Text(HTMLParser):
             self.title += data.strip()
         elif not self._skip:
             self.parts.append(data)
+            if self._anchor is not None and data.strip():
+                self.link_text[self._anchor] = (self.link_text.get(self._anchor, "") + " " + data.strip()).strip()[:200]
 
 
 def read(url: str, fetch: Fetch) -> Page:
@@ -78,4 +86,4 @@ def read(url: str, fetch: Fetch) -> Page:
     parser = _Text(url)
     parser.feed(body[:MAX_BYTES].decode("utf-8", errors="replace"))
     text = re.sub(r"\n\s*\n+", "\n\n", re.sub(r"[ \t\r\f\v]+", " ", "".join(parser.parts))).strip()
-    return Page(url, status, title=parser.title[:200], text=text[:MAX_TEXT], links=parser.links, truncated=clipped or len(text) > MAX_TEXT)
+    return Page(url, status, title=parser.title[:200], text=text[:MAX_TEXT], links=parser.links, link_text=parser.link_text, truncated=clipped or len(text) > MAX_TEXT)
