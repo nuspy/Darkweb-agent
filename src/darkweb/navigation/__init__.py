@@ -1,7 +1,8 @@
 """The navigation engines: one interface, two implementations chosen by a setting.
 
-`own`: the author's DevTools driver (a standalone copy of TaDaMoo's pilot, to be moved here).
-`agent-browser`: the program of Vercel Labs, run as it is.
+`own`: the author's DevTools driver (`darkweb.navigation.pilot`, a standalone copy of TaDaMoo's pilot without its tool layer; the fixed consent rules are in `consent`).
+`agent-browser`: the program of Vercel Labs, run as it is, through `darkweb.navigation.agentbrowser` (the program itself is not bundled).
+`cancel.install(check)` tells the engines how the caller stops work.
 The caller supplies the decisions (permissions, confirmations, the vault) as functions; the engine only drives the browser.
 """
 from __future__ import annotations
