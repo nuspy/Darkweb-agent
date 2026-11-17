@@ -35,8 +35,22 @@ def _key(url: str) -> str:
     return (p.hostname or "").lower() + (p.path.rstrip("/") or "")
 
 
-def search(registry: Registry, query: str, parallel: int = MAX_PARALLEL) -> Dict[str, object]:
-    """`{hits, asked, failed}`: the merged, ranked results and which engines answered or not. Only onion addresses are kept."""
+def _fold(merged: Dict[str, Hit], name: str, weight: float, results: Sequence[Result]) -> None:
+    for r in results:
+        hit = merged.setdefault(_key(r.url), Hit(r.url, r.title, r.snippet))
+        if name not in hit.engines:
+            hit.engines.append(name)
+            hit.score += weight
+        if len(r.snippet) > len(hit.snippet):
+            hit.snippet = r.snippet
+
+
+def search(registry: Registry, query: str, parallel: int = MAX_PARALLEL, extra: Dict[str, List[Result]] | None = None,
+           extra_failed: Sequence[str] = ()) -> Dict[str, object]:
+    """`{hits, asked, failed}`: the merged, ranked results and which engines answered or not. Only onion addresses are kept.
+
+    `extra` is results already fetched elsewhere (the person's own pinned engines and directories): each one is folded in with a fixed weight of 1.0, since the person chose it on
+    purpose rather than it earning trust over time."""
     ready = registry.ready()
     answers: Dict[str, List[Result]] = {}
     failed: List[str] = []
@@ -54,16 +68,11 @@ def search(registry: Registry, query: str, parallel: int = MAX_PARALLEL) -> Dict
             answers[e.name] = got
     merged: Dict[str, Hit] = {}
     for name in sorted(answers):
-        weight = registry.engines[name].reliability()
-        for r in answers[name]:
-            hit = merged.setdefault(_key(r.url), Hit(r.url, r.title, r.snippet))
-            if name not in hit.engines:
-                hit.engines.append(name)
-                hit.score += weight
-            if len(r.snippet) > len(hit.snippet):
-                hit.snippet = r.snippet
+        _fold(merged, name, registry.engines[name].reliability(), answers[name])
+    for name in sorted(extra or {}):
+        _fold(merged, name, 1.0, (extra or {})[name])
     hits = sorted(merged.values(), key=lambda h: (-h.score, h.url))
-    return {"hits": hits, "asked": sorted(answers), "failed": sorted(failed)}
+    return {"hits": hits, "asked": sorted(answers) + sorted(extra or {}), "failed": sorted(failed) + sorted(extra_failed)}
 
 
 def _fence(text: str) -> str:

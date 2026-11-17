@@ -67,6 +67,14 @@ def test_an_engine_that_raises_is_recorded_as_failed_and_does_not_stop_the_other
     assert got["failed"] == ["delta"] and len(got["hits"]) == 2 and r.engines["delta"].failed == 1
 
 
+def test_pinned_results_fold_in_with_a_fixed_weight_and_their_own_failures_are_named():
+    r = reg()
+    got = search.search(r, "market", extra={"mine": [Result("Market, pinned", f"http://{A}/shop", "", "mine")]}, extra_failed=["dead-pin"])
+    assert got["asked"] == ["alpha", "beta", "gamma", "mine"] and got["failed"] == ["dead-pin"]
+    top = next(h for h in got["hits"] if h.url == f"http://{A}/shop")
+    assert top.engines == ["alpha", "beta", "mine"]                                  # three sources now agree on the same address
+
+
 def test_the_engines_really_run_in_parallel():
     r = Registry()
     gate = threading.Barrier(3, timeout=5)
