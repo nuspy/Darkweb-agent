@@ -35,17 +35,27 @@ def sha256_of(path: Path) -> str:
     return h.hexdigest()
 
 
+def _homes(home: Optional[Path]) -> List[Optional[str]]:
+    """The spellings of a key ring folder a GnuPG may want: with a drive letter (a native one) or as `/e/...` (the one that comes with Git for Windows)."""
+    if home is None:
+        return [None]
+    posix = Path(home).as_posix()
+    msys = "/" + posix[0].lower() + posix[2:] if len(posix) > 2 and posix[1] == ":" else None
+    return [posix] + ([msys] if msys else [])
+
+
 def gpg_fingerprint(asc: Path, data: Path, home: Optional[Path] = None, run: Callable[..., "subprocess.CompletedProcess"] = subprocess.run) -> str:
     """The primary key fingerprint of a good signature of `data`, or "" when GnuPG is missing or the signature is bad."""
-    cmd = ["gpg", "--batch", "--status-fd", "1"] + (["--homedir", Path(home).as_posix()] if home else []) + ["--verify", str(asc), str(data)]
-    try:
-        out = run(cmd, capture_output=True, text=True, timeout=60).stdout
-    except (OSError, subprocess.SubprocessError):
-        return ""
-    for line in out.splitlines():
-        parts = line.split()
-        if len(parts) >= 11 and parts[:2] == ["[GNUPG:]", "VALIDSIG"]:
-            return parts[-1].upper()
+    for h in _homes(home):
+        cmd = ["gpg", "--batch", "--status-fd", "1"] + (["--homedir", h] if h else []) + ["--verify", str(asc), str(data)]
+        try:
+            out = run(cmd, capture_output=True, text=True, timeout=60).stdout
+        except (OSError, subprocess.SubprocessError):
+            return ""
+        for line in out.splitlines():
+            parts = line.split()
+            if len(parts) >= 11 and parts[:2] == ["[GNUPG:]", "VALIDSIG"]:
+                return parts[-1].upper()
     return ""
 
 
