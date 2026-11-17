@@ -12,7 +12,7 @@ V2 = "abcdefghij234567.onion"
 
 def test_the_settings_start_off_and_an_unknown_or_wrongly_typed_value_is_refused():
     s = settings.merge({})
-    assert s["darkweb"] is False and s["write"] is False and s["navigation"] == "own"
+    assert s["darkweb"] is False and s["write"] is False and s["navigation"] == "default"
     assert not settings.allowed(s, "search")                                   # the switch is off
     on = settings.merge({"darkweb": True})
     assert settings.allowed(on, "search") and not settings.allowed(on, "send")

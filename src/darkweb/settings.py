@@ -11,9 +11,9 @@ DEFAULTS: Dict[str, Any] = {
     "send": False,
     "leak_archives": True,
     "watches": False,
-    "navigation": "own",
+    "navigation": "default",
 }
-NAVIGATION = ("own", "agent-browser")
+NAVIGATION = ("default", "own", "agent-browser")      # "default": whatever the host app's own default browser is
 
 
 class SettingsError(ValueError):
