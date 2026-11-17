@@ -37,7 +37,7 @@ def sha256_of(path: Path) -> str:
 
 def gpg_fingerprint(asc: Path, data: Path, home: Optional[Path] = None, run: Callable[..., "subprocess.CompletedProcess"] = subprocess.run) -> str:
     """The primary key fingerprint of a good signature of `data`, or "" when GnuPG is missing or the signature is bad."""
-    cmd = ["gpg", "--batch", "--status-fd", "1"] + (["--homedir", str(home)] if home else []) + ["--verify", str(asc), str(data)]
+    cmd = ["gpg", "--batch", "--status-fd", "1"] + (["--homedir", Path(home).as_posix()] if home else []) + ["--verify", str(asc), str(data)]
     try:
         out = run(cmd, capture_output=True, text=True, timeout=60).stdout
     except (OSError, subprocess.SubprocessError):
