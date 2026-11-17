@@ -59,6 +59,27 @@ def gpg_fingerprint(asc: Path, data: Path, home: Optional[Path] = None, run: Cal
     return ""
 
 
+def locate_key(home: Path, run: Callable[..., "subprocess.CompletedProcess"] = subprocess.run) -> bool:
+    """Fetches the Tor Browser signing key into the key ring folder `home` (from the key's own domain, by web key directory). Whether the key is the right one is decided by its fingerprint when a signature is checked."""
+    Path(home).mkdir(parents=True, exist_ok=True)
+    for h in _homes(home):
+        try:
+            got = run(["gpg", "--batch", "--homedir", h, "--auto-key-locate", "nodefault,wkd", "--locate-keys", "torbrowser@torproject.org"], capture_output=True, text=True, timeout=90)
+        except (OSError, subprocess.SubprocessError):
+            return False
+        if got.returncode == 0:
+            return True
+    return False
+
+
+def gpg_with_key(home: Path) -> Gpg:
+    """A signature check that first makes sure the signing key is in the key ring `home`."""
+    def check(asc: Path, data: Path) -> str:
+        locate_key(home)
+        return gpg_fingerprint(asc, data, home)
+    return check
+
+
 def _safe_members(tar: tarfile.TarFile, into: Path) -> List[tarfile.TarInfo]:
     root = into.resolve()
     out = []
