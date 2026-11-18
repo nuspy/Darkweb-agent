@@ -36,6 +36,12 @@ def fetch_by_path(pages, seen=None):
     return fetch
 
 
+def ahmia_results(*links):
+    """Ahmia's own markup: a result is a link to its own "/search/redirect" path, the real address inside `redirect_url`."""
+    return "<ol class=\"searchResults\">" + "".join(
+        f'<li class="result"><h4><a href="/search/redirect?search_term=x&redirect_url={l}">{t}</a></h4></li>' for l, t in links) + "</ol>"
+
+
 def test_the_seed_list_is_onion_addresses_with_a_query_place_and_no_name_twice():
     assert len(SEED_ENGINES) >= 12 and len({n for n, _ in SEED_ENGINES}) == len(SEED_ENGINES)
     assert all("{query}" in t and t.startswith("http://") and ".onion" in t for _, t in SEED_ENGINES) and len(seed_hosts()) == len(SEED_ENGINES)
@@ -53,9 +59,10 @@ def test_the_adapter_gives_the_onion_links_of_the_answer_with_their_text_without
 def test_an_engine_that_answers_with_an_error_fails_and_a_registry_of_seeds_searches_and_merges():
     with pytest.raises(OSError):
         template_adapter("E", ENGINE, fetch_of("", status=503))("x")
-    reg = build_registry(fetch_of(page((A, "Alpha"), (B, "Bravo"))), SEED_ENGINES[:3])
+    three = [e for e in SEED_ENGINES[:4] if e[0] != "Ahmia"]                                  # Ahmia's own markup does not fit this generic stub page
+    reg = build_registry(fetch_of(page((A, "Alpha"), (B, "Bravo"))), three)
     out = dsearch.search(reg, "wind")
-    assert [h.url for h in out["hits"]] == [A, B] and sorted(out["asked"]) == sorted(n for n, _ in SEED_ENGINES[:3]) and out["failed"] == []
+    assert [h.url for h in out["hits"]] == [A, B] and sorted(out["asked"]) == sorted(n for n, _ in three) and out["failed"] == []
     assert all(len(h.engines) == 3 for h in out["hits"])                                       # three engines agree on each
 
 
@@ -65,9 +72,9 @@ def test_ahmia_reads_its_own_hidden_field_from_the_home_page_before_a_search_or_
     search_without_field = "http://" + "f" * 56 + ".onion/search/?q=wind"
     home_body = '<form action="/search/" method="get"><input name="q"><input type="hidden" name="3a7c1f" value="90bb2e"></form>'
     seen = []
-    adapter = ahmia_adapter("Ahmia", AHMIA, fetch_by_path({home: (200, home_body), search_with_field: (200, page((A, "Alpha")))}, seen=seen))
+    adapter = ahmia_adapter("Ahmia", AHMIA, fetch_by_path({home: (200, home_body), search_with_field: (200, ahmia_results((A, "Alpha"), (B, "Gov&#x27;t site")))}, seen=seen))
     got = adapter("wind")
-    assert [(r.title, r.url) for r in got] == [("Alpha", A)]
+    assert [(r.title, r.url) for r in got] == [("Alpha", A), ("Gov't site", B)]             # an HTML entity in the title is decoded
     assert seen == [home, search_with_field]                                              # the form is read first, then the search carries its field
 
     seen2 = []

@@ -4,14 +4,19 @@ The list is a starting point, never a limit (the crawler adds the engines it fin
 page that are not the engine's own, each with the text it is written with. This does not depend on how an engine lays out its page: a result on another onion host is a result."""
 from __future__ import annotations
 
+import html
 import re
 from typing import Callable, Dict, List
+
+from urllib.parse import unquote
 
 from darkweb.engines import Registry, Result
 from darkweb.reader import Fetch, read
 from darkweb.tor import host_of, is_onion
 
 _HIDDEN_FIELD = re.compile(r'name="([0-9a-f]{4,16})"\s+value="([0-9a-f]{4,16})"')   # Ahmia's anti-bot field: random name and value, reread on every search
+_AHMIA_LINK = re.compile(r'<a\s+href="/search/redirect\?[^"]*?redirect_url=(?P<url>[^"&]+)[^"]*"[^>]*>(?P<text>.*?)</a>', re.S)   # a result wraps the real address in its own link
+_TAG = re.compile(r"<[^>]+>")
 
 # name, address with {query}; the names and addresses are data taken from the projects named in NOTICE.md
 SEED_ENGINES = [
@@ -62,9 +67,11 @@ def template_adapter(name: str, template: str, fetch: Fetch) -> Callable[[str], 
 
 
 def ahmia_adapter(name: str, template: str, fetch: Fetch) -> Callable[[str], List[Result]]:
-    """Ahmia's search redirects to its own home page, with no results, unless the query carries the hidden anti-bot field its search form holds (a random name
-    and value, served fresh on each page). This reads the home page first for that field, then searches with it added; the home page itself is not fetched
-    again until the next search, so a working search costs one extra read, not one per word."""
+    """Ahmia needs two things the generic adapter cannot give it. First, its search redirects to its own home page, with no results, unless the query
+    carries the hidden anti-bot field its search form holds (a random name and value, served fresh on each page): this reads the home page first for
+    that field, then searches with it added. Second, a result is not a plain link to the site found: it is a link back to Ahmia's own "/search/redirect"
+    path, with the real address inside its `redirect_url` parameter, so the generic rule (a link on another onion host is a result) would see every
+    one of them as Ahmia's own and keep none; this reads that parameter out of each one instead."""
     home = f"http://{host_of(template.format(query='x'))}/"
     own = host_of(template.format(query="x"))
 
@@ -74,7 +81,18 @@ def ahmia_adapter(name: str, template: str, fetch: Fetch) -> Callable[[str], Lis
             raise OSError(f"{name}: HTTP {status} fetching its own search form")
         found = _HIDDEN_FIELD.search(body.decode("utf-8", "replace"))
         extra = f"&{found.group(1)}={found.group(2)}" if found else ""
-        return _results_from(read(template.format(query=quote(query)) + extra, fetch), name, own)
+        status2, ctype2, body2 = fetch(template.format(query=quote(query)) + extra)
+        if status2 >= 400 or status2 == 0:
+            raise OSError(f"{name}: HTTP {status2}")
+        out, seen = [], set()
+        for m in _AHMIA_LINK.finditer(body2.decode("utf-8", "replace")):
+            url = unquote(m.group("url")).split("#")[0]
+            if not is_onion(url) or host_of(url) == own or url in seen:
+                continue
+            seen.add(url)
+            title = " ".join(html.unescape(_TAG.sub(" ", m.group("text"))).split())[:200]
+            out.append(Result(title or url, url, "", name))
+        return out
     return adapter
 
 
