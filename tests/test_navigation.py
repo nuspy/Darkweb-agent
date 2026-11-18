@@ -94,3 +94,11 @@ def test_the_own_driver_opens_a_page_reads_it_types_and_clicks(site):
         assert opened is not None
     finally:
         b.close()
+
+
+def test_a_proxy_goes_on_the_command_line_with_dns_through_it_too():
+    plain = Browser(executable="x").launch_args("x", 1234)
+    assert not any(a.startswith("--proxy-server") for a in plain)
+    proxied = Browser(executable="x", proxy="socks5://127.0.0.1:9071").launch_args("x", 1234)
+    assert "--proxy-server=socks5://127.0.0.1:9071" in proxied
+    assert any(a.startswith("--host-resolver-rules=") and "~NOTFOUND" in a for a in proxied)   # an .onion name is never asked of this PC's own DNS

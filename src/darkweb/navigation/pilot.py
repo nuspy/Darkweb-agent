@@ -493,7 +493,7 @@ class Browser:
                  mask: Optional[Callable[[str], str]] = None, persistent: bool = False, consent: str = bc.DEFAULT_CONSENT,
                  permissions: str = bc.DEFAULT_PERMISSIONS, confirm: Optional[Callable[[str, Dict[str, Any]], bool]] = None,
                  audit: Optional[Callable[[str, Dict[str, Any]], None]] = None, auto: Optional[Callable[[], bool]] = None,
-                 rules: Optional[Callable[[], List[str]]] = None, cdp_url: str = "") -> None:
+                 rules: Optional[Callable[[], List[str]]] = None, cdp_url: str = "", proxy: str = "") -> None:
         self.cdp_url = (cdp_url or "").strip()                         # a browser somebody else started: this one drives it and never starts or ends it
         self.cdp_host, self.port = ("127.0.0.1", 0) if not self.cdp_url else external_endpoint(self.cdp_url)
         persistent = persistent and not self.cdp_url
@@ -522,6 +522,7 @@ class Browser:
         self.auto, self.rules = auto, rules                             # whether the conversation is at the Auto level now; the allow rules the person keeps
         self._private_hosts: set = set()                                # hosts inside this PC or network the person allowed
         self._policy_applied = ""                                       # the permission policy the browser's permissions were last set by
+        self.proxy = (proxy or "").strip()                              # "socks5://host:port": every request of this browser goes through it (Tor, for an onion page)
 
     @property
     def cdp(self) -> Optional[Cdp]:
@@ -603,6 +604,9 @@ class Browser:
         """The browser's command line. No flag that answers a prompt for the person (camera, microphone, location, screen) is ever among them."""
         args = [exe, f"--remote-debugging-port={port}", f"--user-data-dir={self.profile_dir}", "--no-first-run", "--no-default-browser-check",
                 "--disable-extensions", "--window-size=1280,900", "--disable-background-networking", *bc.LAUNCH_FLAGS]
+        if self.proxy:
+            args.append(f"--proxy-server={self.proxy}")
+            args.append("--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1")   # DNS goes through the proxy too: an .onion name is never asked of this PC's own resolver
         if self.headless:
             args.append("--headless=new")
         args.append("about:blank")
