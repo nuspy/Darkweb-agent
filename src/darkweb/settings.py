@@ -7,6 +7,7 @@ DEFAULTS: Dict[str, Any] = {
     "darkweb": False,
     "search": True,
     "read": True,
+    "browse": False,
     "write": False,
     "send": False,
     "leak_archives": True,
