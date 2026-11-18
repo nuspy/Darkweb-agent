@@ -4,11 +4,14 @@ The list is a starting point, never a limit (the crawler adds the engines it fin
 page that are not the engine's own, each with the text it is written with. This does not depend on how an engine lays out its page: a result on another onion host is a result."""
 from __future__ import annotations
 
+import re
 from typing import Callable, Dict, List
 
 from darkweb.engines import Registry, Result
 from darkweb.reader import Fetch, read
 from darkweb.tor import host_of, is_onion
+
+_HIDDEN_FIELD = re.compile(r'name="([0-9a-f]{4,16})"\s+value="([0-9a-f]{4,16})"')   # Ahmia's anti-bot field: random name and value, reread on every search
 
 # name, address with {query}; the names and addresses are data taken from the projects named in NOTICE.md
 SEED_ENGINES = [
@@ -36,30 +39,54 @@ def quote(query: str) -> str:
     return quote_plus(query.strip()[:200])
 
 
+def _results_from(page, name: str, own: str) -> List[Result]:
+    """The onion links of a fetched page that are not the engine's own, each once, with the text it is written with."""
+    if page.status >= 400 or page.status == 0:
+        raise OSError(f"{name}: HTTP {page.status}")
+    out, seen = [], set()
+    for link in page.links:
+        if not is_onion(link) or host_of(link) == own or link in seen:
+            continue
+        seen.add(link)
+        out.append(Result(page.link_text.get(link) or link, link, "", name))
+    return out
+
+
 def template_adapter(name: str, template: str, fetch: Fetch) -> Callable[[str], List[Result]]:
     """An adapter for an engine whose search address is `template` (with `{query}`): the onion links of its answer that are on another host than the engine's, each once, with their text."""
     own = host_of(template.format(query="x"))
 
     def adapter(query: str) -> List[Result]:
-        url = template.format(query=quote(query))
-        page = read(url, fetch)
-        if page.status >= 400 or page.status == 0:
-            raise OSError(f"{name}: HTTP {page.status}")
-        out, seen = [], set()
-        for link in page.links:
-            if not is_onion(link) or host_of(link) == own or link in seen:
-                continue
-            seen.add(link)
-            out.append(Result(page.link_text.get(link) or link, link, "", name))
-        return out
+        return _results_from(read(template.format(query=quote(query)), fetch), name, own)
     return adapter
 
 
+def ahmia_adapter(name: str, template: str, fetch: Fetch) -> Callable[[str], List[Result]]:
+    """Ahmia's search redirects to its own home page, with no results, unless the query carries the hidden anti-bot field its search form holds (a random name
+    and value, served fresh on each page). This reads the home page first for that field, then searches with it added; the home page itself is not fetched
+    again until the next search, so a working search costs one extra read, not one per word."""
+    home = f"http://{host_of(template.format(query='x'))}/"
+    own = host_of(template.format(query="x"))
+
+    def adapter(query: str) -> List[Result]:
+        status, ctype, body = fetch(home)
+        if status >= 400 or status == 0:
+            raise OSError(f"{name}: HTTP {status} fetching its own search form")
+        found = _HIDDEN_FIELD.search(body.decode("utf-8", "replace"))
+        extra = f"&{found.group(1)}={found.group(2)}" if found else ""
+        return _results_from(read(template.format(query=quote(query)) + extra, fetch), name, own)
+    return adapter
+
+
+ADAPTERS: Dict[str, Callable[[str, str, Fetch], Callable[[str], List[Result]]]] = {"Ahmia": ahmia_adapter}
+
+
 def build_registry(fetch: Fetch, engines: List[tuple] = SEED_ENGINES, registry: Registry | None = None) -> Registry:
-    """A registry with the seed engines and their adapters."""
+    """A registry with the seed engines and their adapters; an engine in `ADAPTERS` gets its own instead of the generic one."""
     reg = registry or Registry()
     for name, template in engines:
-        reg.add(name, template.format(query="x"), template_adapter(name, template, fetch))
+        make = ADAPTERS.get(name, template_adapter)
+        reg.add(name, template.format(query="x"), make(name, template, fetch))
     return reg
 
 

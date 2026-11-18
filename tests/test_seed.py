@@ -7,10 +7,11 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from darkweb import search as dsearch                      # noqa: E402
-from darkweb.seed import SEED_ENGINES, build_registry, seed_hosts, template_adapter   # noqa: E402
+from darkweb.seed import SEED_ENGINES, ahmia_adapter, build_registry, seed_hosts, template_adapter   # noqa: E402
 
 ENGINE = "http://" + "e" * 56 + ".onion/search?q={query}"
 A, B = "http://" + "a" * 56 + ".onion/", "http://" + "b" * 56 + ".onion/page"
+AHMIA = "http://" + "f" * 56 + ".onion/search/?q={query}"
 
 
 def page(*links):
@@ -21,6 +22,16 @@ def fetch_of(body, status=200, seen=None):
     def fetch(url):
         if seen is not None:
             seen.append(url)
+        return status, "text/html", body.encode()
+    return fetch
+
+
+def fetch_by_path(pages, seen=None):
+    """`pages` maps a url (matched exactly) to (status, body); a url not in it answers 404."""
+    def fetch(url):
+        if seen is not None:
+            seen.append(url)
+        status, body = pages.get(url, (404, ""))
         return status, "text/html", body.encode()
     return fetch
 
@@ -46,3 +57,34 @@ def test_an_engine_that_answers_with_an_error_fails_and_a_registry_of_seeds_sear
     out = dsearch.search(reg, "wind")
     assert [h.url for h in out["hits"]] == [A, B] and sorted(out["asked"]) == sorted(n for n, _ in SEED_ENGINES[:3]) and out["failed"] == []
     assert all(len(h.engines) == 3 for h in out["hits"])                                       # three engines agree on each
+
+
+def test_ahmia_reads_its_own_hidden_field_from_the_home_page_before_a_search_or_it_gets_nothing():
+    home = "http://" + "f" * 56 + ".onion/"
+    search_with_field = "http://" + "f" * 56 + ".onion/search/?q=wind&3a7c1f=90bb2e"
+    search_without_field = "http://" + "f" * 56 + ".onion/search/?q=wind"
+    home_body = '<form action="/search/" method="get"><input name="q"><input type="hidden" name="3a7c1f" value="90bb2e"></form>'
+    seen = []
+    adapter = ahmia_adapter("Ahmia", AHMIA, fetch_by_path({home: (200, home_body), search_with_field: (200, page((A, "Alpha")))}, seen=seen))
+    got = adapter("wind")
+    assert [(r.title, r.url) for r in got] == [("Alpha", A)]
+    assert seen == [home, search_with_field]                                              # the form is read first, then the search carries its field
+
+    seen2 = []
+    home_body_no_field = '<form action="/search/" method="get"><input name="q"></form>'
+    empty = ahmia_adapter("Ahmia", AHMIA, fetch_by_path({home: (200, home_body_no_field), search_without_field: (302, "")}, seen=seen2))
+    assert empty("wind") == []                                                             # no field found: Ahmia redirects, 302 is not an error, just nothing
+    assert seen2 == [home, search_without_field]
+
+    with pytest.raises(OSError):
+        ahmia_adapter("Ahmia", AHMIA, fetch_by_path({home: (503, "")}))("wind")
+
+
+def test_ahmia_is_a_seed_engine_wired_to_its_own_adapter_in_a_built_registry():
+    template = next(t for n, t in SEED_ENGINES if n == "Ahmia")
+    home = f"http://{template.format(query='x').split('/', 3)[2]}/"
+    search = f"{template.format(query='tor')}&ab1234=cd5678"
+    seen = []
+    reg = build_registry(fetch_by_path({home: (200, '<input type="hidden" name="ab1234" value="cd5678">'), search: (200, "")}, seen=seen), SEED_ENGINES)
+    reg.engines["Ahmia"].adapter("tor")
+    assert seen == [home, search]                                                          # the generic adapter would have gone straight to the search address
