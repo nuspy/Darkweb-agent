@@ -12,11 +12,11 @@ from pathlib import Path
 from typing import Callable, Dict, List, Optional
 
 BUNDLE: Dict[str, str] = {
-    "version": "16.0.1",
-    "file": "tor-expert-bundle-windows-x86_64-16.0.1.tar.gz",
-    "url": "https://dist.torproject.org/torbrowser/16.0.1/tor-expert-bundle-windows-x86_64-16.0.1.tar.gz",
-    "asc": "https://dist.torproject.org/torbrowser/16.0.1/tor-expert-bundle-windows-x86_64-16.0.1.tar.gz.asc",
-    "sha256": "9eed3c3ff1fe43df034ce360196c9ec95472560d77ff55614d0cd5120edea27b",
+    "version": "16.0.4",
+    "file": "tor-expert-bundle-windows-x86_64-16.0.4.tar.gz",
+    "url": "https://archive.torproject.org/tor-package-archive/torbrowser/16.0.4/tor-expert-bundle-windows-x86_64-16.0.4.tar.gz",
+    "asc": "https://archive.torproject.org/tor-package-archive/torbrowser/16.0.4/tor-expert-bundle-windows-x86_64-16.0.4.tar.gz.asc",
+    "sha256": "a604c095282582fb7a466a47c945715f0ea148cbe8bbfe71a070970c702dbbd9",
     "signer": "EF6E286DDA85EA2A4BA7DE684E2C6E8793298290",
 }
 Fetch = Callable[[str, Path], None]                                   # url, destination file
