@@ -2,9 +2,9 @@
 
 Search and read the dark web (`.onion`) from agents and from the command line. One package that holds three search engines in one system and two selectable navigation engines.
 
-Status: skeleton. Nothing is published; the name is a working one.
+Used by [TaDaMoo](https://github.com/nuspy/tadamoo), which installs it with a button in its Dark web settings. The name is a working one.
 
-## What it will hold
+## What it holds
 
 - **Search:** a registry of onion search engines with health and reliability, query refinement and result filtering by a model, link crawling that discovers sites by itself, a local index, entity extraction (wallets, indicators, masked credentials), published leak archives, watches that report changes. Built from Robin, VoidAccess and Sicry (see `NOTICE.md`).
 - **Navigation:** two engines behind one interface, chosen by a setting: the author's own DevTools driver (a standalone copy of TaDaMoo's pilot) and agent-browser. A text reader (HTTP over Tor, no scripts, no images) comes first and does most of the work; a browser is only for pages that need one.
